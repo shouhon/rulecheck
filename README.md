@@ -3,27 +3,26 @@
 [![GitHub Release](https://img.shields.io/github/v/release/shouhon/rulecheck)](https://github.com/shouhon/rulecheck/releases/latest)
 [![ライセンス: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-LLM向けの指示ファイルとスキルの参照切れ、壊れた共有リンク、必要なCLIの不足をまとめて見つける、Windows用のコマンドラインツールです。
+rulecheckは、AIエージェントの指示ファイルとスキルの構成を点検するWindows用ツールです。スキル名の重複、指示ファイルを共有するリンクの破損、必要なコマンドの不足を一度に見つけます。
 
 指定した対象を読み取り専用で検査します。ファイルや設定の変更、検査対象のコマンドの実行、外部URLへの接続は行いません。
 
-## 利用場面と得られる結果
+## スキルを別の端末に移したとき
 
-たとえば、参照先の文書を移動したあとに `rulecheck scan --rules ./AGENTS.md` を実行すると、リンク切れの行番号と参照先のパスが表示されます。
+たとえば、`GEMINI.md` から `AGENTS.md` にシンボリックリンクを張り、`skills` 配下のスキルで `rg` を使う構成なら、移行先で次のように点検します。
 
-```mermaid
-flowchart TD
-    situation["文書を移動して<br/>参照が切れる"] --> action["AGENTS.md の<br/>参照先を検査"]
-    action --> result["行番号とパスで<br/>修正箇所を特定"]
+```powershell
+rulecheck scan --rules ./AGENTS.md --rules ./GEMINI.md --skills ./skills --command rg
 ```
 
-## 主な機能
+- **共有している指示ファイル**は、リンクが有効なら両方の名前を同じファイルとして表示します。リンク切れや循環があれば、その箇所を報告します。
+- **スキルの定義**は、`SKILL.md` の `name` や `description` の欠落を検出します。`name` とディレクトリ名の食い違いや、別々のスキルでの名前の重複も、該当するファイルとともに表示します。
+- **必要なコマンド**は、`--command` で指定した `rg` の候補を `PATH` から探します。コマンドを起動せずに、移行先で候補が見つかるかを確認できます。
 
-- 指示ファイルと共有リンクの存在、リンク切れ・循環・同じ実体への別名を確認。
+## 文書内の参照と結果の出力
+
 - Markdownのローカル参照について、参照先の存在と種類を確認。
 - 参照の検査対象・成功・エラー・判定不能・対象外の件数を表示。要約・省略表示でも保持。
-- 直下のスキルの`SKILL.md`について、YAMLの`name`・`description`、名前の重複・ディレクトリ名との差異を確認。
-- 指定したCLI名を`PATH`から検索し、候補と共有リンクの実体を確認。
 - 日本語の結果表示とJSON出力に対応。終了コードを使って自動処理へ組み込み可能。
 
 ## インストール
