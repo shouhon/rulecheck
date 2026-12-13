@@ -259,6 +259,17 @@ func TestExecutableAcceptance(t *testing.T) {
 		if r.TargetCount == nil || *r.TargetCount != 3 || len(r.Results) != 2 || !strings.Contains(output.text, "missing.md") || !strings.Contains(output.text, "unknown.md") || r.ReferenceCounts != (report.ReferenceCounts{Checked: 2, Passed: 1, Unknown: 1}) {
 			t.Fatal("省略表示から問題の詳細が消えています")
 		}
+		r, _ = f.check(t, []string{"--skills=skills", "--skill=skills/skill-00/SKILL.md"}, "failed", 1, report.Counts{Error: 1})
+		requireFinding(t, r, "path_not_directory")
+		r, _ = f.check(t, []string{"--skill=isolated/good", "--skill=isolated/good/SKILL.md"}, "failed", 1, report.Counts{Error: 1})
+		requireFinding(t, r, "path_not_directory")
+		if r.ReferenceCounts != (report.ReferenceCounts{Checked: 1, Passed: 1}) {
+			t.Fatal("誤指定の併用時に正常スキルの参照件数が一致しません")
+		}
+		r, _ = f.check(t, []string{"--skills=skills", "--skill=skills/skill-00"}, "passed", 0, report.Counts{})
+		if len(r.Results) != 51 {
+			t.Fatal("親指定と正しい個別指定の同一実体が集約されていません")
+		}
 	})
 
 	t.Run("同名の異なる実体と同一実体の別名", func(t *testing.T) {

@@ -308,3 +308,103 @@ func TestBrokenSkillFileLink(t *testing.T) {
 		t.Fatalf("壊れたSKILL.mdを補助ディレクトリと誤認しています: %+v", result)
 	}
 }
+
+func TestSelectedSkillFileErrorWithParentOrDirectory(t *testing.T) {
+	dir := t.TempDir()
+	skillDir := filepath.Join(dir, "demo")
+	skillFile := filepath.Join(skillDir, "SKILL.md")
+	write(t, skillFile, "---\nname: demo\ndescription: テスト\n---\n[資料](資料.md)\n")
+	write(t, filepath.Join(skillDir, "資料.md"), "参照先\n")
+	t.Chdir(dir)
+
+	nativeSkillFile := filepath.Join("demo", "SKILL.md")
+	for _, tc := range []struct {
+		name        string
+		options     scan.Options
+		wantExit    int
+		wantResults int
+		wantErrors  int
+		wantRefs    report.ReferenceCounts
+		wantRefCov  string
+	}{
+		{
+			name:        "単独でSKILL.mdを指定",
+			options:     scan.Options{SkillDirs: []string{"demo/SKILL.md"}},
+			wantExit:    1,
+			wantResults: 1,
+			wantErrors:  1,
+			wantRefs:    report.ReferenceCounts{},
+			wantRefCov:  report.Partial,
+		},
+		{
+			name:        "親指定とSKILL.md指定を併用",
+			options:     scan.Options{Skills: []string{"."}, SkillDirs: []string{"demo/SKILL.md"}},
+			wantExit:    1,
+			wantResults: 3,
+			wantErrors:  1,
+			wantRefs:    report.ReferenceCounts{Checked: 1, Passed: 1},
+			wantRefCov:  report.Partial,
+		},
+		{
+			name:        "親指定と同一表記のSKILL.md指定を併用",
+			options:     scan.Options{Skills: []string{"."}, SkillDirs: []string{nativeSkillFile}},
+			wantExit:    1,
+			wantResults: 3,
+			wantErrors:  1,
+			wantRefs:    report.ReferenceCounts{Checked: 1, Passed: 1},
+			wantRefCov:  report.Partial,
+		},
+		{
+			name:        "ディレクトリ指定とSKILL.md指定を併用",
+			options:     scan.Options{SkillDirs: []string{"demo", "demo/SKILL.md"}},
+			wantExit:    1,
+			wantResults: 2,
+			wantErrors:  1,
+			wantRefs:    report.ReferenceCounts{Checked: 1, Passed: 1},
+			wantRefCov:  report.Partial,
+		},
+		{
+			name:        "親指定と正しいディレクトリ指定を併用",
+			options:     scan.Options{Skills: []string{"."}, SkillDirs: []string{"demo"}},
+			wantExit:    0,
+			wantResults: 2,
+			wantErrors:  0,
+			wantRefs:    report.ReferenceCounts{Checked: 1, Passed: 1},
+			wantRefCov:  report.Completed,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := scan.Run(tc.options)
+			if result.ExitCode() != tc.wantExit || len(result.Results) != tc.wantResults || result.Counts.Error != tc.wantErrors || result.ReferenceCounts != tc.wantRefs || result.Coverage.References != tc.wantRefCov {
+				t.Fatalf("併用時の判定・件数・検査範囲が一致しません: %+v", result)
+			}
+			hasNotDir := slices.ContainsFunc(result.Results, func(r report.Result) bool {
+				return r.Kind == "skill" && hasCode(r, "path_not_directory", report.Error)
+			})
+			if hasNotDir != (tc.wantErrors > 0) {
+				t.Fatalf("path_not_directory の有無が一致しません: %+v", result.Results)
+			}
+		})
+	}
+
+	// 同一の target 文字列でも入力順序によらずJSONが安定することを確認する。
+	first, _ := json.Marshal(scan.Run(scan.Options{SkillDirs: []string{"demo", nativeSkillFile}}))
+	second, _ := json.Marshal(scan.Run(scan.Options{SkillDirs: []string{nativeSkillFile, "demo"}}))
+	if string(first) != string(second) {
+		t.Fatalf("同一targetの並び順が不安定です: %s / %s", first, second)
+	}
+
+	t.Run("共有リンク経由のSKILL.md指定も集約しない", func(t *testing.T) {
+		link := filepath.Join(dir, "skill-file-link.md")
+		symlink(t, skillFile, link)
+		result := scan.Run(scan.Options{Skills: []string{"."}, SkillDirs: []string{"skill-file-link.md"}})
+		if result.ExitCode() != 1 || result.Counts.Error != 1 || result.ReferenceCounts != (report.ReferenceCounts{Checked: 1, Passed: 1}) {
+			t.Fatalf("共有リンク経由のファイル指定を誤って集約しています: %+v", result)
+		}
+		if !slices.ContainsFunc(result.Results, func(r report.Result) bool {
+			return r.Target == "skill-file-link.md" && len(r.Links) == 1 && hasCode(r, "path_not_directory", report.Error)
+		}) {
+			t.Fatalf("共有リンク経由の誤指定にpath_not_directoryまたはリンク情報がありません: %+v", result.Results)
+		}
+	})
+}

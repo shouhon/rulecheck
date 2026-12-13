@@ -154,35 +154,43 @@ func sortedUnique(paths []string) []string {
 
 func (s *scanner) add(kind, path string, directory bool) (*target, bool) {
 	r, err := resolve(path)
-	if err == nil {
-		for _, t := range s.targets {
-			if t.result.Kind == kind && t.info != nil && os.SameFile(t.info, r.info) {
-				t.result.Aliases = append(t.result.Aliases, path)
-				t.result.Links = append(t.result.Links, r.links...)
-				if path < t.result.Target {
-					t.result.Target = path
-				}
-				if r.path < t.result.ResolvedPath {
-					t.result.ResolvedPath = r.path
-				}
-				return t, false
-			}
-		}
-	}
-	t := &target{result: report.Result{Kind: kind, Target: path, Aliases: []string{path}, Links: r.links}}
-	s.targets = append(s.targets, t)
 	if err != nil {
+		t := &target{result: report.Result{Kind: kind, Target: path, Aliases: []string{path}, Links: r.links}}
 		t.result.Findings = append(t.result.Findings, pathFinding(err))
+		s.targets = append(s.targets, t)
 		return t, true
 	}
-	t.result.ResolvedPath = r.path
+	// 期待する種類を先に確認し、正しい指定同士だけを同一実体として集約する。
 	if directory && !r.info.IsDir() {
+		t := &target{result: report.Result{Kind: kind, Target: path, Aliases: []string{path}, ResolvedPath: r.path, Links: r.links}}
 		t.result.Findings = append(t.result.Findings, report.Finding{Code: "path_not_directory", Category: report.Error, Message: "対象はディレクトリではありません。"})
-	} else if !directory && !r.info.Mode().IsRegular() {
-		t.result.Findings = append(t.result.Findings, report.Finding{Code: "path_not_file", Category: report.Error, Message: "対象は通常のファイルではありません。"})
-	} else {
-		t.info = r.info
+		s.targets = append(s.targets, t)
+		return t, true
 	}
+	if !directory && !r.info.Mode().IsRegular() {
+		t := &target{result: report.Result{Kind: kind, Target: path, Aliases: []string{path}, ResolvedPath: r.path, Links: r.links}}
+		t.result.Findings = append(t.result.Findings, report.Finding{Code: "path_not_file", Category: report.Error, Message: "対象は通常のファイルではありません。"})
+		s.targets = append(s.targets, t)
+		return t, true
+	}
+	for _, t := range s.targets {
+		if t.result.Kind == kind && t.info != nil && os.SameFile(t.info, r.info) {
+			t.result.Aliases = append(t.result.Aliases, path)
+			t.result.Links = append(t.result.Links, r.links...)
+			if path < t.result.Target {
+				t.result.Target = path
+			}
+			if r.path < t.result.ResolvedPath {
+				t.result.ResolvedPath = r.path
+			}
+			return t, false
+		}
+	}
+	t := &target{
+		result: report.Result{Kind: kind, Target: path, Aliases: []string{path}, ResolvedPath: r.path, Links: r.links},
+		info:   r.info,
+	}
+	s.targets = append(s.targets, t)
 	return t, true
 }
 

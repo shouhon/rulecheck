@@ -115,9 +115,7 @@ func New(coverage Coverage, results []Result) Report {
 		result := &r.Results[i]
 		slices.Sort(result.Aliases)
 		result.Aliases = slices.Compact(result.Aliases)
-		slices.SortFunc(result.Links, func(a, b Link) int {
-			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Target, b.Target))
-		})
+		slices.SortFunc(result.Links, compareLinks)
 		result.Links = slices.Compact(result.Links)
 		if result.Findings == nil {
 			result.Findings = []Finding{}
@@ -141,9 +139,7 @@ func New(coverage Coverage, results []Result) Report {
 		}
 		slices.SortFunc(result.Findings, compareFindings)
 	}
-	slices.SortFunc(r.Results, func(a, b Result) int {
-		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Target, b.Target))
-	})
+	slices.SortFunc(r.Results, compareResults)
 	switch {
 	case r.Counts.Unknown > 0:
 		r.Status = "incomplete"
@@ -197,6 +193,21 @@ func (r Report) SummarizeProblems() Report {
 	}
 	r.Results = results
 	return r
+}
+
+func compareLinks(a, b Link) int {
+	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Target, b.Target))
+}
+
+func compareResults(a, b Result) int {
+	return cmp.Or(
+		cmp.Compare(a.Kind, b.Kind),
+		cmp.Compare(a.Target, b.Target),
+		cmp.Compare(a.ResolvedPath, b.ResolvedPath),
+		slices.Compare(a.Aliases, b.Aliases),
+		slices.CompareFunc(a.Links, b.Links, compareLinks),
+		slices.CompareFunc(a.Findings, b.Findings, compareFindings),
+	)
 }
 
 func compareFindings(a, b Finding) int {

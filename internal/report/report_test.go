@@ -82,3 +82,22 @@ func TestSummaryPreservesOriginal(t *testing.T) {
 		t.Fatal("要約が元の詳細出力を変更しています")
 	}
 }
+
+func TestStableResultOrderForSameTarget(t *testing.T) {
+	valid := report.Result{Kind: "skill", Target: `demo\SKILL.md`, Aliases: []string{`demo\SKILL.md`}, ResolvedPath: `C:\work\demo\SKILL.md`}
+	invalid := report.Result{
+		Kind: "skill", Target: `demo\SKILL.md`, Aliases: []string{`demo\SKILL.md`}, ResolvedPath: `C:\work\demo\SKILL.md`,
+		Findings: []report.Finding{{Code: "path_not_directory", Category: report.Error, Source: `C:\work\demo\SKILL.md`, Message: "対象はディレクトリではありません。"}},
+	}
+	first, err := json.Marshal(report.New(report.Coverage{}, []report.Result{valid, invalid}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := json.Marshal(report.New(report.Coverage{}, []report.Result{invalid, valid}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(first) != string(second) {
+		t.Fatalf("同じkind・targetの結果順が入力順に依存しています: %s / %s", first, second)
+	}
+}
