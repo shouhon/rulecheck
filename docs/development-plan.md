@@ -79,3 +79,4 @@
 - `--skills`または正しい`--skill`と、`--skill`への`SKILL.md`ファイル誤指定を併用したときに、種類検査より先に同一実体へ集約して`path_not_directory`を見落とす不具合を修正した。`internal/scan/scan.go`で期待する種類を先に判定し、正しい指定同士だけを集約するようにした。同じ`kind`・`target`の結果が共存する場合の並び順も`internal/report/report.go`で安定させた。
 - 単体テスト、実行ファイルによる受入テスト、配布ZIPを展開した実機確認（Issue #2の4条件・`--quiet`併用・参照件数・対象の前後一致・ZIPの再生成一致）と必須検証を確認した。確認範囲の詳細は[受入確認](acceptance.md#併用時の個別スキル種類検査の修正issue-2)へ記録した。
 - 不具合修正としてCLIを`0.4.0`から`0.4.1`へ更新し、生成したScoopの配布定義を同じ変更へ反映した。JSON形式の版は`1`を維持した。
+- `v0.4.1`の自動公開後、手元環境（Go `1.27.5`）とGitHub Actions（`go.mod`指定のGo `1.27.3`）のツールチェーン差によりZIPのSHA-256が異なったため、公開済みReleaseのZIP・`checksums.txt`・`rulecheck.json`の一致と展開動作を確認したうえで`bucket/rulecheck.json`を公開版のハッシュ（`0621c610fb186e6e31034be5f66957223b9c0c30cc04b4d58d28aeee85cdf14b`）へ同期した。製品本体と公開済みReleaseは変更していないためCLIの`0.4.1`とJSON形式の`1`を据え置き、公開後のハッシュ照合手順を[リリース手順](releasing.md#mainへのpushによる自動公開)へ補った。

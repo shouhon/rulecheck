@@ -12,7 +12,7 @@
 
 GitHubの一時的な`GITHUB_TOKEN`を使い、追加の秘密情報の登録は不要です。`contents: write`は公開ジョブだけに与え、ソース取得時の認証情報は保存しません。通常の検証とプルリクエストは読み取り権限で実行します。リポジトリや組織でActionsが制限されている場合は、GitHub公式の`actions/checkout`・`actions/setup-go`と公開ジョブの書き込み権限を許可してください。使用するActionはコミットのSHAへ固定しています。
 
-この処理はReleaseへの添付までを自動化します。Scoopの配布一覧`bucket/rulecheck.json`の更新は以下の準備手順で行い、版番号の更新と同じコミットへ含めてください。配布一覧が古いとScoopは新しいReleaseを更新対象として扱いません。必須検証で配布一覧の版番号・URL・SHA-256の形式を確認し、更新漏れを検出します。自動処理からmainへのコミットやpushは行いません。
+この処理はReleaseへの添付までを自動化します。Scoopの配布一覧`bucket/rulecheck.json`の更新は以下の準備手順で行い、版番号の更新と同じコミットへ含めてください。配布一覧が古いとScoopは新しいReleaseを更新対象として扱いません。必須検証で配布一覧の版番号・URL・SHA-256の形式を確認し、更新漏れを検出します。自動処理からmainへのコミットやpushは行いません。なお、手元のGoやPowerShell/.NETの版がGitHub Actions（`go.mod`指定のGo・`windows-latest`）と異なると、公開ZIPのSHA-256が手元生成物と食い違う場合があります。自動公開の完了後は、公開済みReleaseのZIP・`checksums.txt`・`rulecheck.json`と`bucket/rulecheck.json`のSHA-256を必ず照合し、不一致があれば版番号を据え置いたまま公開済みの`rulecheck.json`へ同期してください（版番号を変えないため自動リリースは再実行されません）。
 
 ## 準備と検証
 
