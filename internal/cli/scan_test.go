@@ -46,6 +46,8 @@ func TestScanInvalidArguments(t *testing.T) {
 		{"--quiet"}, {"--rules", "AGENTS.md", "--quiet=true"},
 		{"--rules", "--quiet"}, {"--skill="}, {"--skill", " \t"},
 		{"--skill", "--quiet"}, {"--skill", "file\x00"},
+		{"--compact"}, {"--rules", "AGENTS.md", "--compact=true"},
+		{"--rules", "--compact"}, {"--skill", "--compact"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			for _, asJSON := range []bool{false, true} {

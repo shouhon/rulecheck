@@ -312,6 +312,40 @@ func TestExecutableAcceptance(t *testing.T) {
 		}
 	})
 
+	t.Run("多数のリンク切れの短縮表示", func(t *testing.T) {
+		f := newFixture(t, binary)
+		var body strings.Builder
+		for i := 1; i <= 13; i++ {
+			fmt.Fprintf(&body, "[sample %d](../bundle/docs/file-%d.md)\n", i, i)
+		}
+		body.WriteString("[broken 1](../bundle/docs/broken-link-1.md)\n")
+		body.WriteString("[broken 2](../bundle/docs/broken-link-2.md)\n")
+		body.WriteString("[other](../other/alone.md)\n")
+		body.WriteString("[[独自参照]]\n")
+		writeFile(t, f.path("work", "rules.md"), body.String())
+		makeSymlink(t, "missing-target-1.md", f.path("bundle", "docs", "broken-link-1.md"))
+		makeSymlink(t, "missing-target-2.md", f.path("bundle", "docs", "broken-link-2.md"))
+		watchFixture(t, f.root)
+		baseArgs := []string{"--rules=work/rules.md", "--quiet"}
+		baseReport, baseOut := f.check(t, baseArgs, "incomplete", 2, report.Counts{Error: 16, Unknown: 1})
+		compactReport, compactOut := f.check(t, append(baseArgs, "--compact"), "incomplete", 2, report.Counts{Error: 16, Unknown: 1})
+		if baseOut.json != compactOut.json || !reflect.DeepEqual(baseReport, compactReport) {
+			t.Fatal("--compactでJSON出力または判定が変わっています")
+		}
+		if strings.Count(compactOut.text, "\n") >= strings.Count(baseOut.text, "\n") {
+			t.Fatalf("--compactで行数が減っていません: 通常=%d, 短縮=%d", strings.Count(baseOut.text, "\n"), strings.Count(compactOut.text, "\n"))
+		}
+		if strings.Count(compactOut.text, "reference_missing:") != 2 ||
+			!strings.Contains(compactOut.text, "reference_missing: 指定された対象が存在しません。（13件）\n") ||
+			strings.Count(compactOut.text, "reference_link_broken:") != 1 ||
+			!strings.Contains(compactOut.text, "reference_link_broken: 共有リンクの参照先が存在しません。（2件）\n") ||
+			!strings.Contains(compactOut.text, "reference_unsupported:") ||
+			!strings.Contains(compactOut.text, "      行 13: \"file-13.md\"\n") ||
+			!strings.Contains(compactOut.text, "      行 15: \"broken-link-2.md\"\n") {
+			t.Fatalf("短縮表示で13件の集約または他診断との区別が一致しません:\n%s", compactOut.text)
+		}
+	})
+
 	t.Run("不正引数のJSONと出力先", func(t *testing.T) {
 		f := newFixture(t, binary)
 		watchFixture(t, f.root)

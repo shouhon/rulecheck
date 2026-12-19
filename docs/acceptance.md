@@ -30,6 +30,17 @@
 
 実装確認と配布ZIPの操作確認は主担当が実施しており、独立評価ではありません。今回、通信の採取、割当ネットワークドライブの実機確認、およびサンドボックス内で権限不足となる`TestWindowsJunction`のジャンクション作成確認は行っていません。
 
+## 多数のリンク切れの短縮表示（Issue #5）
+
+2026-12-19に、基準コミット`ee51116`へ`--compact`の追加を加えたCLI `0.5.0`を確認しました。JSON形式の版は`1`を維持しています。[要件7節の14](requirements.md#7-受入条件)に対する結果です。
+
+- [短縮表示の単体テスト](../internal/cli/compact_test.go)と[CLI引数テスト](../internal/cli/scan_test.go)で、Issue #5の再現例（同一文書・同一親ディレクトリの13件の`reference_missing`）が`--quiet --compact`で45行から23行にまとまり、全13件の行番号と参照先名・件数・終了コードが保たれること、別の親ディレクトリ・別文書・別診断・判定不能・同一リンクの複数出現・空白と日本語を含むパス・末尾区切り付き絶対パスのフォールバック・不正引数と値誤認防止・`--json`との完全互換を確認しました。
+- [実行ファイルの受入テスト](../cmd/rulecheck/acceptance_windows_test.go)に「多数のリンク切れの短縮表示」を追加し、同一親ディレクトリ内の`reference_missing`（13件）と`reference_link_broken`（2件）、別親（1件）、`reference_unsupported`（1件）の混在で基本10項目すべてがスキップ0件で成功することを確認しました。
+- 配布ZIPを一時ディレクトリへ展開し、Issue #5の再現手順で`--quiet`（45行）・`--quiet --compact`（23行）・`--quiet --json`と`--quiet --compact --json`の一致・終了コード`1`・対象の前後一致・`--version`（`rulecheck 0.5.0`）・`--help`・ライセンス2件・`checksums.txt`・`rulecheck.json`の一致を確認しました。別出力先で再生成したZIPのSHA-256も`407b8d4b10a1d5f15d802460fa2245e59320c58dbeca6b84f3779f8bd55e6182`と一致しました。
+- 必須検証`pwsh -NoProfile -File ./scripts/check.ps1`が成功し、`bin/rulecheck.exe --version`が正本の`0.5.0`と一致しました。
+
+実装確認と配布ZIPの操作確認は主担当が実施しており、独立評価ではありません。今回、通信の採取と割当ネットワークドライブの実機確認は行っていません。
+
 ## 再実行
 
 必須検証の`go test ./...`から、Windows用の[TestExecutableAcceptance](../cmd/rulecheck/acceptance_windows_test.go)も実行します。受入確認だけをキャッシュを使わず再実行し、対象の実行ファイルのSHA-256とスキップの有無を確認する場合は、プロジェクトのルートで次を使います。

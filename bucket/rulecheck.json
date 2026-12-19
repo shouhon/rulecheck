@@ -1,12 +1,12 @@
 {
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "指示ファイルとスキルの参照先・共有リンク・必要なCLIを読み取り専用で検査",
   "homepage": "https://github.com/shouhon/rulecheck",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/shouhon/rulecheck/releases/download/v0.4.1/rulecheck_0.4.1_windows_amd64.zip",
-      "hash": "0621c610fb186e6e31034be5f66957223b9c0c30cc04b4d58d28aeee85cdf14b"
+      "url": "https://github.com/shouhon/rulecheck/releases/download/v0.5.0/rulecheck_0.5.0_windows_amd64.zip",
+      "hash": "407b8d4b10a1d5f15d802460fa2245e59320c58dbeca6b84f3779f8bd55e6182"
     }
   },
   "bin": "rulecheck.exe"

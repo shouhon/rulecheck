@@ -4,12 +4,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/shouhon/rulecheck/internal/report"
 )
 
-func writeReport(result report.Report, asJSON bool, stdout, stderr io.Writer) int {
+type compactGroupKey struct {
+	category report.Category
+	code     string
+	message  string
+	source   string
+	parent   string
+}
+
+type compactGroupItem struct {
+	line int
+	base string
+}
+
+func writeReport(result report.Report, asJSON, compact bool, stdout, stderr io.Writer) int {
 	var err error
 	if asJSON {
 		err = json.NewEncoder(stdout).Encode(result)
@@ -37,15 +51,7 @@ func writeReport(result report.Report, asJSON bool, stdout, stderr io.Writer) in
 			for _, link := range target.Links {
 				fmt.Fprintf(&text, "  共有リンク: %q → %q\n", link.Path, link.Target)
 			}
-			for _, finding := range target.Findings {
-				fmt.Fprintf(&text, "  [%s] %s: %s\n", categories[finding.Category], finding.Code, finding.Message)
-				if finding.Source != "" && finding.Line > 0 {
-					fmt.Fprintf(&text, "    記述元: %q 行 %d\n", finding.Source, finding.Line)
-				}
-				if len(finding.Paths) > 0 {
-					fmt.Fprintf(&text, "    関係するパス: %q\n", finding.Paths)
-				}
-			}
+			writeFindings(&text, target.Findings, categories, compact)
 		}
 		if len(result.SkippedSummary) > 0 {
 			fmt.Fprintln(&text, "対象外の内訳:")
@@ -70,4 +76,77 @@ func writeReport(result report.Report, asJSON bool, stdout, stderr io.Writer) in
 		return 2
 	}
 	return result.ExitCode()
+}
+
+func writeFindings(text *strings.Builder, findings []report.Finding, categories map[report.Category]string, compact bool) {
+	var groups map[compactGroupKey][]compactGroupItem
+	var emitted map[compactGroupKey]bool
+	if compact {
+		groups = make(map[compactGroupKey][]compactGroupItem)
+		emitted = make(map[compactGroupKey]bool)
+		for _, finding := range findings {
+			if key, base, ok := compactKey(finding); ok {
+				groups[key] = append(groups[key], compactGroupItem{line: finding.Line, base: base})
+			}
+		}
+	}
+	for _, finding := range findings {
+		if compact {
+			if key, _, ok := compactKey(finding); ok && len(groups[key]) >= 2 {
+				if emitted[key] {
+					continue
+				}
+				emitted[key] = true
+				items := groups[key]
+				fmt.Fprintf(text, "  [%s] %s: %s（%d件）\n", categories[finding.Category], finding.Code, finding.Message, len(items))
+				fmt.Fprintf(text, "    記述元: %q\n", finding.Source)
+				fmt.Fprintf(text, "    親ディレクトリ: %q\n", key.parent)
+				fmt.Fprintln(text, "    参照先:")
+				for _, item := range items {
+					fmt.Fprintf(text, "      行 %d: %q\n", item.line, item.base)
+				}
+				continue
+			}
+		}
+		fmt.Fprintf(text, "  [%s] %s: %s\n", categories[finding.Category], finding.Code, finding.Message)
+		if finding.Source != "" && finding.Line > 0 {
+			fmt.Fprintf(text, "    記述元: %q 行 %d\n", finding.Source, finding.Line)
+		}
+		if len(finding.Paths) > 0 {
+			fmt.Fprintf(text, "    関係するパス: %q\n", finding.Paths)
+		}
+	}
+}
+
+func compactKey(finding report.Finding) (compactGroupKey, string, bool) {
+	if !strings.HasPrefix(finding.Code, "reference_") || finding.Source == "" || finding.Line <= 0 || len(finding.Paths) != 1 {
+		return compactGroupKey{}, "", false
+	}
+	parent, base, ok := splitReferencePath(finding.Paths[0])
+	if !ok {
+		return compactGroupKey{}, "", false
+	}
+	return compactGroupKey{
+		category: finding.Category,
+		code:     finding.Code,
+		message:  finding.Message,
+		source:   finding.Source,
+		parent:   parent,
+	}, base, true
+}
+
+func splitReferencePath(path string) (string, string, bool) {
+	if path == "" || strings.HasSuffix(path, "/") || strings.HasSuffix(path, `\`) {
+		return "", "", false
+	}
+	cleaned := filepath.Clean(path)
+	dir := filepath.Dir(cleaned)
+	base := filepath.Base(cleaned)
+	if dir == "" || dir == "." || dir == cleaned || base == "" || base == "." || base == ".." || strings.ContainsAny(base, `/\`) {
+		return "", "", false
+	}
+	if filepath.Join(dir, base) != cleaned {
+		return "", "", false
+	}
+	return dir, base, true
 }

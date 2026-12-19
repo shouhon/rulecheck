@@ -12,6 +12,7 @@ type scanOptions struct {
 	json      bool
 	summary   bool
 	quiet     bool
+	compact   bool
 }
 
 // parseScan は値を実行せずに検証し、不正な値自体は診断へ転載しない。
@@ -21,15 +22,17 @@ func parseScan(args []string) (scanOptions, bool) {
 	for i := 0; i < len(args); i++ {
 		key, value, assigned := strings.Cut(args[i], "=")
 		switch key {
-		case "--json", "--summary", "--quiet":
+		case "--json", "--summary", "--quiet", "--compact":
 			if assigned {
 				valid = false
 			} else if key == "--json" {
 				options.json = true
 			} else if key == "--summary" {
 				options.summary = true
-			} else {
+			} else if key == "--quiet" {
 				options.quiet = true
+			} else {
+				options.compact = true
 			}
 		case "--rules", "--skills", "--skill", "--command":
 			if !assigned {

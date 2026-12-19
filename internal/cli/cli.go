@@ -15,7 +15,7 @@ const help = `rulecheck は、明示された指示ファイル・スキル・CL
 使い方:
   rulecheck --help
   rulecheck --version
-  rulecheck scan [--rules <ファイル> ...] [--skills <親ディレクトリ> ...] [--skill <ディレクトリ> ...] [--command <名前> ...] [--json] [--summary] [--quiet]
+  rulecheck scan [--rules <ファイル> ...] [--skills <親ディレクトリ> ...] [--skill <ディレクトリ> ...] [--command <名前> ...] [--json] [--summary] [--quiet] [--compact]
 
 検査対象の指定（少なくとも1つ必要）:
   --rules    指示ファイル。複数指定できます。
@@ -25,6 +25,7 @@ const help = `rulecheck は、明示された指示ファイル・スキル・CL
   --json     結果をJSONで出力します。
   --summary  対象外の診断を種類別の件数にまとめます。外すと詳細を表示します。
   --quiet    正常項目と対象外の詳細を省略し、検査対象数・問題・件数を表示します。
+  --compact  通常表示で同じ記述元・診断・親ディレクトリの参照診断をまとめます。
 
 検査範囲:
   明示した対象だけを読み取り、ファイルや設定の変更、外部URLへの接続は行いません。
@@ -65,7 +66,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if !valid {
 			invalidArguments(stderr)
 			if options.json {
-				writeReport(report.InvalidArguments(), true, stdout, stderr)
+				writeReport(report.InvalidArguments(), true, false, stdout, stderr)
 			}
 			return 64
 		}
@@ -75,7 +76,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		} else if options.summary {
 			result = result.SummarizeSkipped()
 		}
-		return writeReport(result, options.json, stdout, stderr)
+		return writeReport(result, options.json, options.compact, stdout, stderr)
 	default:
 		return invalidArguments(stderr)
 	}
