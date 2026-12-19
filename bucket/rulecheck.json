@@ -6,7 +6,7 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/shouhon/rulecheck/releases/download/v0.5.0/rulecheck_0.5.0_windows_amd64.zip",
-      "hash": "407b8d4b10a1d5f15d802460fa2245e59320c58dbeca6b84f3779f8bd55e6182"
+      "hash": "608ebedbd99d35dc6628aa018dec8ef2a27c91240b4e09e751cda61cb57f0167"
     }
   },
   "bin": "rulecheck.exe"
