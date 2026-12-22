@@ -87,6 +87,9 @@ rulecheck scan --skills ./skills --quiet
 # 同じ記述元・診断・親ディレクトリの参照診断をまとめて表示
 rulecheck scan --rules ./AGENTS.md --quiet --compact
 
+# 検査対象内の見出し・明示HTMLアンカーへのフラグメント参照を照合
+rulecheck scan --rules ./AGENTS.md --check-fragments --summary
+
 # 1件のスキルの構成と参照を検査
 rulecheck scan --skill ./skills/new-skill --quiet
 
@@ -100,6 +103,8 @@ rulecheck --help
 `--quiet`はさらに正常項目のパスや別名を省略し、検査対象数と問題の詳細を表示します。対象外だけの項目も件数にまとめます。通常表示とJSONの両方に対応し、`--summary`との併用も可能です。
 
 `--compact`は通常表示で、同じ記述元・診断・親ディレクトリに2件以上ある参照診断を一度にまとめ、各行番号と参照先の名前を列挙します。`--summary`・`--quiet`と併用でき、JSONの構造は変えません。いずれの表示オプションも検査内容と終了コードは変えません。
+
+`--check-fragments`は、明示した検査対象内（同一ファイルおよび同時指定した他ファイル）の見出しスラッグと明示HTMLアンカー（`id`・`a`要素の`name`）へフラグメント参照を照合します。検査対象外の参照先本文は開かず、指定しない場合の既定動作とJSON形式の互換性を保ちます。
 
 | 終了コード | 意味 |
 | --- | --- |

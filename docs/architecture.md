@@ -40,6 +40,8 @@ UNCとデバイスパス、代替データストリームはメタデータを�
 
 MarkdownはgoldmarkのCommonMark解析器で構文木を作り、通常・参照形式・画像のリンクを取り出します。コードブロックとインラインコードは対象外の診断へ変換し、その中を参照として解析しません。Markdownのエスケープ・文字参照を解き、見出しの断片を切り離してからパーセント符号化を一度だけ解きます。参照先は既存のローカル専用の解決へ渡し、通常ファイルまたはディレクトリであることを確認します。本文は開きません。成功した参照ごとの診断は増やさず、見出しの検査を省略した場合は対象外として残します。検査時に成功を含む参照件数を別途集計し、結果の要約より前に`reference_counts`へ保持します。
 
+`--check-fragments`指定時は、明示された全対象の本文を先に構文木へ解析し、`internal/scan/fragments.go`でGitHub互換の見出しスラッグ（重複時は`-1`・`-2`等を付与）と、コード領域・HTMLコメント外の開始タグの`id`属性および`a`要素の`name`属性を実体パス別（ハードリンクは取得済み`FileInfo`の`os.SameFile`で補完）へ索引化します。その後の参照検査で、同一ファイルおよび今回の検査対象に含まれる他ファイルへのフラグメント参照を照合し、不在を`reference_fragment_missing`（エラー）、テキストフラグメント（`:~:`）や不正なパーセント符号化を`reference_unsupported`（判定不能）、本文を解析できなかった検査対象への参照を`reference_unresolved`（判定不能）とします。検査対象外ファイルの本文は開かず、パスの存在確認後に`reference_fragment_skipped`とします。診断にフラグメント文字列自体は転載しません。
+
 外部URIは値を転載せず対象外とします。`file:` URI、ドライブ基準の相対パス、問い合わせ文字列、不正な符号化、ネットワーク上の参照は判定不能です。未定義の参照形式・二重角括弧などは、構文木中の本文を装飾をまたいで確認し、リンクに似た記述を解釈できなかった旨を残します。成立済みリンクやコードの内容から独自参照を推測しません。HTMLの参照属性（`href`・`src`・`cite`・`formaction`など）と`url(...)`は未対応として残し、コメントと参照を持たないHTMLは参照検査に混ぜません。HTML・独自記法全体を検証するものではありません。
 
 スキルの先頭メタデータは単独行の`---`で囲まれた範囲です。go-yamlで構文木を取得し、対応表・重複キー・不正な別名や循環・複数文書を確認します。`name`と`description`は、文字列への自動変換を使わず節点の型と空白を除いた長さを検査します。別名とマージも型を保って解決します。不正な構文について解析器のエラー文を転載せず、固定した日本語の診断を返します。メタデータ部分を空白へ置き換えてMarkdown解析から除き、元の本文行番号を保ちます。終端がなく本文の開始位置を確定できない場合は、参照検査も判定不能にします。
@@ -94,7 +96,7 @@ JSON形式の版番号の正本は`internal/report/report.go`の`SchemaVersion`�
 | 引数誤り | `invalid_arguments` |
 | エラー | `path_missing`・`path_not_file`・`path_not_directory`・`link_broken`・`link_cycle`・`command_missing` |
 | 判定不能 | `path_unreadable`・`directory_unreadable`・`text_unsupported`・`path_not_local`・`link_limit`・`command_unresolved` |
-| 参照のエラー | `reference_missing`・`reference_link_broken`・`reference_link_cycle` |
+| 参照のエラー | `reference_missing`・`reference_link_broken`・`reference_link_cycle`・`reference_fragment_missing` |
 | 参照の判定不能 | `reference_unsupported`・`reference_unresolved`・`reference_unreadable`・`reference_not_local`・`reference_not_regular`・`reference_link_limit` |
 | メタデータのエラー | `metadata_missing`・`metadata_invalid`・`metadata_name_missing`・`metadata_name_invalid`・`metadata_description_missing`・`metadata_description_invalid` |
 | スキル名の注意 | `skill_name_duplicate`・`skill_name_mismatch` |

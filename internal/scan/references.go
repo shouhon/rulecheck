@@ -10,9 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
 	"github.com/shouhon/rulecheck/internal/report"
@@ -23,7 +21,7 @@ var unsupportedLink = regexp.MustCompile(`\[\[|\[[^\]\n]*\]\s*[\[(]`)
 var htmlReference = regexp.MustCompile(`(?i)\b(?:href|src|srcset|action|formaction|poster|data|background|cite|longdesc|usemap|profile|manifest|ping|archive|codebase|classid)\s*=|\burl\s*\(`)
 var htmlComment = regexp.MustCompile(`(?s)<!--.*?(?:-->|$)`)
 
-func checkReferences(t *target, body []byte, counts *report.ReferenceCounts) {
+func checkReferences(t *target, body []byte, doc ast.Node, selfAnchors map[string]struct{}, fragments *fragmentIndex, counts *report.ReferenceCounts) {
 	record := func(finding report.Finding, passed bool) {
 		if passed {
 			counts.Checked++
@@ -42,7 +40,6 @@ func checkReferences(t *target, body []byte, counts *report.ReferenceCounts) {
 			t.result.Findings = append(t.result.Findings, finding)
 		}
 	}
-	doc := goldmark.New().Parser().Parse(text.NewReader(body))
 	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -60,12 +57,12 @@ func checkReferences(t *target, body []byte, counts *report.ReferenceCounts) {
 		var passed bool
 		switch n := node.(type) {
 		case *ast.Link:
-			finding, passed = checkReference(t.result.ResolvedPath, n.Destination)
+			finding, passed = checkReference(t.result.ResolvedPath, n.Destination, selfAnchors, fragments)
 		case *ast.Image:
-			finding, passed = checkReference(t.result.ResolvedPath, n.Destination)
+			finding, passed = checkReference(t.result.ResolvedPath, n.Destination, selfAnchors, fragments)
 		case *ast.AutoLink:
 			// Windowsのドライブ表記も自動リンクになるため、同じ境界で判定する。
-			finding, passed = checkReference(t.result.ResolvedPath, n.URL(body))
+			finding, passed = checkReference(t.result.ResolvedPath, n.URL(body), selfAnchors, fragments)
 		case *ast.CodeSpan, *ast.CodeBlock, *ast.FencedCodeBlock:
 			finding = report.Finding{Code: "reference_code_skipped", Category: report.Skipped, Message: "コード中の例は参照として検査しません。", Paths: []string{}}
 		case *ast.RawHTML:
@@ -140,7 +137,7 @@ func sourceLine(body []byte, pos int) int {
 }
 
 // checkReference は診断と、参照先の存在・種類を確認できたかを返す。
-func checkReference(source string, destination []byte) (report.Finding, bool) {
+func checkReference(source string, destination []byte, selfAnchors map[string]struct{}, fragments *fragmentIndex) (report.Finding, bool) {
 	f := report.Finding{Code: "reference_unsupported", Category: report.Unknown, Message: "参照先の表記を解釈できません。", Paths: []string{}}
 	if bytes.HasPrefix(destination, []byte(`\\`)) {
 		f.Message = "ネットワーク上または特殊な参照は検査できません。"
@@ -149,8 +146,11 @@ func checkReference(source string, destination []byte) (report.Finding, bool) {
 	// Markdownのエスケープと文字参照を解き、URLのパーセント符号化は一度だけ解く。
 	raw := string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations(destination))))
 	if strings.HasPrefix(raw, "#") || raw == "" {
-		f.Code, f.Category, f.Message = "reference_fragment_skipped", report.Skipped, "同じ文書内の参照は検査しません。"
-		return f, false
+		if fragments == nil || raw == "" || raw == "#" {
+			f.Code, f.Category, f.Message = "reference_fragment_skipped", report.Skipped, "同じ文書内の参照は検査しません。"
+			return f, false
+		}
+		return checkFragmentAnchor(source, raw[1:], selfAnchors)
 	}
 	windowsPath := len(raw) >= 3 && isDriveLetter(raw[0]) && raw[1] == ':' && (raw[2] == '/' || raw[2] == '\\')
 	if !windowsPath && uriScheme.MatchString(raw) {
@@ -162,7 +162,7 @@ func checkReference(source string, destination []byte) (report.Finding, bool) {
 		}
 		return f, false
 	}
-	path, _, fragment := strings.Cut(raw, "#")
+	path, rawFrag, fragment := strings.Cut(raw, "#")
 	if strings.ContainsAny(path, "?\r\n") {
 		f.Message = "問い合わせ文字列または改行を含むローカル参照は未対応です。"
 		return f, false
@@ -199,10 +199,48 @@ func checkReference(source string, destination []byte) (report.Finding, bool) {
 		return f, false
 	}
 	if fragment {
-		return report.Finding{Code: "reference_fragment_skipped", Category: report.Skipped, Message: "参照先の存在と種類を確認しました。見出し自体は検査しません。", Paths: []string{r.path}}, true
+		if fragments == nil || rawFrag == "" {
+			return report.Finding{Code: "reference_fragment_skipped", Category: report.Skipped, Message: "参照先の存在と種類を確認しました。見出し自体は検査しません。", Paths: []string{r.path}}, true
+		}
+		decoded, ok, msg := decodeFragment(rawFrag)
+		if !ok {
+			return report.Finding{Code: "reference_unsupported", Category: report.Unknown, Message: msg, Paths: []string{r.path}}, false
+		}
+		if r.path == source {
+			return matchFragmentAnchor(r.path, decoded, selfAnchors)
+		}
+		anchors, state := fragments.lookup(r.path, r.info)
+		switch state {
+		case anchorTargetParsed:
+			return matchFragmentAnchor(r.path, decoded, anchors)
+		case anchorTargetUnparsed:
+			return report.Finding{Code: "reference_unresolved", Category: report.Unknown, Message: "参照先の本文を解析できないため見出しを確認できません。", Paths: []string{r.path}}, false
+		default:
+			return report.Finding{Code: "reference_fragment_skipped", Category: report.Skipped, Message: "参照先の存在と種類を確認しました。検査対象外の本文は読まないため見出し自体は検査しません。", Paths: []string{r.path}}, true
+		}
 	}
 	// 成功には診断を増やさない。種類は、異常な種類の判定と関係パスに反映する。
 	return report.Finding{}, true
+}
+
+func checkFragmentAnchor(targetPath, rawFrag string, anchors map[string]struct{}) (report.Finding, bool) {
+	decoded, ok, msg := decodeFragment(rawFrag)
+	if !ok {
+		return report.Finding{Code: "reference_unsupported", Category: report.Unknown, Message: msg, Paths: []string{}}, false
+	}
+	return matchFragmentAnchor(targetPath, decoded, anchors)
+}
+
+func matchFragmentAnchor(targetPath, decoded string, anchors map[string]struct{}) (report.Finding, bool) {
+	if _, ok := anchors[decoded]; ok {
+		return report.Finding{}, true
+	}
+	return report.Finding{
+		Code:     "reference_fragment_missing",
+		Category: report.Error,
+		Message:  "参照先の見出しまたはアンカーが見つかりません。",
+		Paths:    []string{targetPath},
+	}, false
 }
 
 func isDriveLetter(c byte) bool {

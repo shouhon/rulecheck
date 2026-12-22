@@ -346,6 +346,49 @@ func TestExecutableAcceptance(t *testing.T) {
 		}
 	})
 
+	t.Run("フラグメント参照の照合と対象外本文の非読取", func(t *testing.T) {
+		f := newFixture(t, binary)
+		writeFile(t, f.path("unlisted.md"), secret+"\x00\n# 読んではいけない見出し\n")
+		writeFile(t, f.path("other.md"), "# 連携見出し\n<a id=\"other-001\"></a>\n")
+		writeFile(t, f.path("AGENTS.md"), strings.Join([]string{
+			"# 日本語の見出し",
+			"## 概要",
+			"## 概要",
+			`<a id="imp-001"></a>`,
+			"",
+			"[日本語](#日本語の見出し)",
+			"[符号化](#%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E8%A6%8B%E5%87%BA%E3%81%97)",
+			"[重複](#概要-1)",
+			"[明示アンカー](#imp-001)",
+			"[別対象見出し](other.md#連携見出し)",
+			"[別対象アンカー](other.md#other-001)",
+			"[対象外ファイル](unlisted.md#読んではいけない見出し)",
+		}, "\n")+"\n")
+		writeFile(t, f.path("broken.md"), "# 概要\n[不在](#"+secret+")\n")
+		writeFile(t, f.path("unsupported.md"), "# 概要\n[未対応](#:~:text="+secret+")\n")
+		watchFixture(t, f.root)
+		// 検査対象外の参照先は本文の読取を拒むハンドルを保持し、開かないことを検証する。
+		lockFile(t, f.path("unlisted.md"))
+
+		r, _ := f.check(t, []string{"--rules=AGENTS.md", "--rules=other.md", "--check-fragments"}, "passed", 0, report.Counts{Skipped: 1})
+		if r.Coverage.References != report.Completed || r.ReferenceCounts != (report.ReferenceCounts{Checked: 7, Passed: 7, Skipped: 1}) {
+			t.Fatalf("有効なフラグメント参照と対象外非読取の結果が一致しません: %+v", r)
+		}
+		requireFinding(t, r, "reference_fragment_skipped")
+
+		r, _ = f.check(t, []string{"--rules=broken.md", "--check-fragments"}, "failed", 1, report.Counts{Error: 1})
+		finding := requireFinding(t, r, "reference_fragment_missing")
+		if finding.Line != 2 || len(finding.Paths) != 1 || finding.Paths[0] != f.path("broken.md") {
+			t.Fatalf("不在アンカーの診断位置が一致しません: %+v", finding)
+		}
+
+		r, _ = f.check(t, []string{"--rules=unsupported.md", "--check-fragments"}, "incomplete", 2, report.Counts{Unknown: 1})
+		if r.Coverage.References != report.Partial {
+			t.Fatalf("未対応フラグメントが検査範囲に反映されていません: %+v", r.Coverage)
+		}
+		requireFinding(t, r, "reference_unsupported")
+	})
+
 	t.Run("不正引数のJSONと出力先", func(t *testing.T) {
 		f := newFixture(t, binary)
 		watchFixture(t, f.root)

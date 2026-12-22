@@ -10,14 +10,19 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+
 	"github.com/shouhon/rulecheck/internal/report"
 )
 
 type Options struct {
-	Rules     []string
-	Skills    []string
-	SkillDirs []string
-	Commands  []string
+	Rules          []string
+	Skills         []string
+	SkillDirs      []string
+	Commands       []string
+	CheckFragments bool
 }
 
 type target struct {
@@ -25,6 +30,13 @@ type target struct {
 	info     fs.FileInfo
 	name     string
 	nameLine int
+}
+
+type parsedTarget struct {
+	target  *target
+	body    []byte
+	doc     ast.Node
+	anchors map[string]struct{}
 }
 
 type scanner struct {
@@ -75,7 +87,12 @@ func Run(options Options) report.Report {
 		}
 	}
 	// 別名と実体パスを確定してから本文を読み、相対参照の基準を固定する。
-	var referenceCounts report.ReferenceCounts
+	var parsed []parsedTarget
+	var fragments *fragmentIndex
+	if options.CheckFragments {
+		fragments = newFragmentIndex()
+	}
+	parser := goldmark.New().Parser()
 	for _, t := range s.targets {
 		if t.result.Kind != "rules" && t.result.Kind != "skill" {
 			continue
@@ -83,6 +100,9 @@ func Run(options Options) report.Report {
 		if t.info == nil {
 			coverage.References = report.Partial
 			continue
+		}
+		if fragments != nil {
+			fragments.markTarget(t.result.ResolvedPath, t.info)
 		}
 		body, ok := checkText(t)
 		if !ok {
@@ -92,7 +112,20 @@ func Run(options Options) report.Report {
 		if t.result.Kind == "skill" {
 			body = checkMetadata(t, body)
 		}
-		checkReferences(t, body, &referenceCounts)
+		if body == nil {
+			continue
+		}
+		doc := parser.Parse(text.NewReader(body))
+		var anchors map[string]struct{}
+		if fragments != nil {
+			anchors = extractAnchors(doc, body)
+			fragments.register(t.result.ResolvedPath, t.result.Kind, t.info, anchors)
+		}
+		parsed = append(parsed, parsedTarget{target: t, body: body, doc: doc, anchors: anchors})
+	}
+	var referenceCounts report.ReferenceCounts
+	for _, p := range parsed {
+		checkReferences(p.target, p.body, p.doc, p.anchors, fragments, &referenceCounts)
 	}
 	s.checkSkillNames()
 	if len(options.Commands) != 0 {
